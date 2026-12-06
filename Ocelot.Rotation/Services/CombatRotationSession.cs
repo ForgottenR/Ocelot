@@ -38,6 +38,8 @@ public sealed class CombatRotationSession : ICombatRotationSession
 
     public CombatRotationRecipe ActiveRecipe { get; private set; } = CombatRotationRecipe.None;
 
+    public CombatActivity? CurrentActivity { get; private set; }
+
     public bool OverwriteBossModPresets
     {
         get => bossModPresets.OverwriteExisting;
@@ -82,10 +84,12 @@ public sealed class CombatRotationSession : ICombatRotationSession
 
         ai.Enable(activity);
         job.Enable(activity);
+        CurrentActivity = activity;
     }
 
     public void Disable()
     {
+        CurrentActivity = null;
         if (!ActiveRecipe.IsActive)
         {
             return;
@@ -111,6 +115,7 @@ public sealed class CombatRotationSession : ICombatRotationSession
 
     public void Teardown()
     {
+        CurrentActivity = null;
         try
         {
             job.Teardown();

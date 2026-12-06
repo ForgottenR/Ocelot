@@ -20,6 +20,7 @@ public enum CombatAiKind
 {
     None = 0,
     MiscAi = 1,
+    BmrNative = 2,
 }
 
 public enum BossModPresetKind

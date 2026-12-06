@@ -14,6 +14,7 @@ public static class IServiceCollectionExtensions
         services.AddSingleton<BossModMiscAiBackend>();
 
         services.AddSingleton<ICombatAiBackend>(sp => sp.GetRequiredService<BossModMiscAiBackend>());
+        services.AddSingleton<ICombatAiBackend, BossModNativeAiBackend>();
 
         services.AddSingleton<IJobRotationBackend, WrathJobRotation>();
         services.AddSingleton<IWrathOccultOptionCatalog, WrathOccultOptionCatalog>();

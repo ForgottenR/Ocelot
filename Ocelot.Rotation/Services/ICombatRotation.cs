@@ -42,6 +42,8 @@ public interface ICombatRotationSession
 {
     CombatRotationRecipe ActiveRecipe { get; }
 
+    CombatActivity? CurrentActivity { get; }
+
     int Generation { get; }
 
     bool OverwriteBossModPresets { get; set; }
