@@ -120,6 +120,20 @@ public class
                 name: "Wait for movement complete"))
             .Then(_ =>
             {
+                Vector3 requested = pathfinderConfig.To();
+                Vector3 resolved = ResolvedDestination(pathfinderConfig);
+                float remaining = DistanceToDestination(pathfinderConfig);
+                if (remaining > ArrivalThreshold(pathfinderConfig) || requested.Distance2D(resolved) > 0.1f)
+                {
+                    logger.Debug(
+                        "Path arrival check: requested={Requested}, resolved={Resolved}, player={Player}, remaining={Remaining}, threshold={Threshold}",
+                        requested,
+                        resolved,
+                        PlayerPosition(),
+                        remaining,
+                        ArrivalThreshold(pathfinderConfig));
+                }
+
                 if (!IsAtDestination(pathfinderConfig))
                 {
                     // Check before Stop(): afterwards it always looks idle.
