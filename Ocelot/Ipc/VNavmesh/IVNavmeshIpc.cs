@@ -12,6 +12,8 @@ public interface IVNavmeshIpc
 
     bool IsRunning();
 
+    IReadOnlyList<Vector3> ListWaypoints();
+
     Task<List<Vector3>> Pathfind(Vector3 start, Vector3 end, bool fly, CancellationToken? cancel = null);
 
     Task<List<Vector3>> Pathfind(Vector3 start, Vector3 end, bool fly, float range);

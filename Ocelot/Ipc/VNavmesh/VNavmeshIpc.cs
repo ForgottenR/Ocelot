@@ -18,6 +18,8 @@ public class VNavmeshIpc(IDalamudPluginInterface plugin) : IVNavmeshIpc, IOnUpda
 
     private readonly ICallGateSubscriber<bool> isRunning = plugin.GetIpcSubscriber<bool>("vnavmesh.Path.IsRunning");
 
+    private readonly ICallGateSubscriber<List<Vector3>> listWaypoints = plugin.GetIpcSubscriber<List<Vector3>>("vnavmesh.Path.ListWaypoints");
+
     private readonly ICallGateSubscriber<Vector3, bool, bool> pathfindAndMoveTo =
         plugin.GetIpcSubscriber<Vector3, bool, bool>("vnavmesh.SimpleMove.PathfindAndMoveTo");
 
@@ -109,6 +111,23 @@ public class VNavmeshIpc(IDalamudPluginInterface plugin) : IVNavmeshIpc, IOnUpda
         catch
         {
             return false;
+        }
+    }
+
+    public IReadOnlyList<Vector3> ListWaypoints()
+    {
+        if (!listWaypoints.HasFunction)
+        {
+            return [];
+        }
+
+        try
+        {
+            return listWaypoints.InvokeFunc();
+        }
+        catch
+        {
+            return [];
         }
     }
 

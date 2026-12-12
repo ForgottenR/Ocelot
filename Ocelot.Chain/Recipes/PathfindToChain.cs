@@ -24,13 +24,16 @@ public class
     private static readonly TimeSpan MovementStartTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan MovementCompleteTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan StuckTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan StalledDiagnosticInterval = TimeSpan.FromSeconds(3);
 
     public override string Name { get; } = "Pathfind to Chain";
 
     protected override IChain Compose(IChain chain, PathfinderConfig pathfinderConfig)
     {
         DateTime lastProgressAt = DateTime.UtcNow;
+        DateTime nextDiagnosticAt = lastProgressAt + StalledDiagnosticInterval;
         Vector3 lastProgressPos = Vector3.NaN;
+        bool waypointsLogged = false;
 
         return chain
             .UseMiddleware<LogChainMiddleware>()
@@ -79,7 +82,9 @@ public class
                 pathfinder.PathfindAndMoveTo(pathfinderConfig);
                 pathfinderConfig.WhileMoving?.Invoke();
                 lastProgressAt = DateTime.UtcNow;
+                nextDiagnosticAt = lastProgressAt + StalledDiagnosticInterval;
                 lastProgressPos = PlayerPosition();
+                waypointsLogged = false;
                 return StepResult.Success();
             }, "Start Pathfinder")
             .Then(new WaitUntilStep(_ => new ValueTask<bool>(IsAtDestination(pathfinderConfig) || pathfinder.GetState() != PathfindingState.Idle),
@@ -87,6 +92,7 @@ public class
                 name: "Wait for movement start"))
             .Then(new WaitUntilStep(_ =>
                 {
+                    LogWaypointsOnce(ref waypointsLogged, pathfinderConfig);
                     if (IsAtDestination(pathfinderConfig))
                     {
                         return new ValueTask<bool>(true);
@@ -105,8 +111,34 @@ public class
                         {
                             lastProgressPos = pos;
                             lastProgressAt = DateTime.UtcNow;
+                            nextDiagnosticAt = lastProgressAt + StalledDiagnosticInterval;
                         }
-                        else if (DateTime.UtcNow - lastProgressAt >= StuckTimeout)
+                        else if (DateTime.UtcNow >= nextDiagnosticAt)
+                        {
+                            IReadOnlyList<Vector3> remaining = vnav.ListWaypoints();
+                            Vector3 next = remaining.Count > 0 ? remaining[0] : Vector3.NaN;
+                            Vector3 targetMesh = NearestMeshPoint(pathfinderConfig.To());
+                            logger.Debug(
+                                "Path progress stalled: elapsed={Elapsed:F1}s, player={Player:F2}, lastProgress={LastProgress:F2}, requested={Requested:F2}, resolved={Resolved:F2}, next={Next:F2}, final={Final:F2}, targetMesh={TargetMesh:F2}, targetMeshDelta={TargetMeshDelta:F2}, turn={Turn:F1}, remaining={Remaining:F2}, state={State}, vnavRunning={Running}, vnavPathfinding={Pathfinding}, waypoints={Waypoints}",
+                                DateTime.UtcNow - lastProgressAt,
+                                pos,
+                                lastProgressPos,
+                                pathfinderConfig.To(),
+                                ResolvedDestination(pathfinderConfig),
+                                next,
+                                remaining.Count > 0 ? remaining[^1] : Vector3.NaN,
+                                targetMesh,
+                                float.IsNaN(targetMesh.X) ? float.NaN : Vector3.Distance(pathfinderConfig.To(), targetMesh),
+                                TurnAngle(lastProgressPos, pos, next),
+                                DistanceToDestination(pathfinderConfig),
+                                pathfinder.GetState(),
+                                vnav.IsRunning(),
+                                vnav.IsPathfinding(),
+                                FormatWaypoints(remaining));
+                            nextDiagnosticAt = DateTime.UtcNow + StalledDiagnosticInterval;
+                        }
+
+                        if (DateTime.UtcNow - lastProgressAt >= StuckTimeout)
                         {
                             logger.Warning("Pathfind appears stuck (no movement for {Seconds}s). Dist={Distance:F2}",
                                 StuckTimeout.TotalSeconds, DistanceToDestination(pathfinderConfig));
@@ -162,6 +194,43 @@ public class
 
                 return new ValueTask<StepResult>(StepResult.Success());
             }, "Destination Check");
+    }
+
+    private void LogWaypointsOnce(ref bool logged, PathfinderConfig config)
+    {
+        if (logged || !vnav.IsRunning())
+        {
+            return;
+        }
+
+        logged = true;
+        logger.Debug(
+            "Path waypoints: player={Player:F2}, requested={Requested:F2}, resolved={Resolved:F2}, waypoints={Waypoints}",
+            PlayerPosition(),
+            config.To(),
+            ResolvedDestination(config),
+            FormatWaypoints(vnav.ListWaypoints()));
+    }
+
+    private Vector3 NearestMeshPoint(Vector3 position) =>
+        vnav.TryFindPointOnMesh(position, 5f, 5f, out Vector3 point) ? point : Vector3.NaN;
+
+    private static string FormatWaypoints(IEnumerable<Vector3> waypoints) =>
+        string.Join(" -> ", waypoints.Select(p => p.ToString("F2")));
+
+    private static float TurnAngle(Vector3 previous, Vector3 current, Vector3 next)
+    {
+        Vector3 incoming = current - previous;
+        Vector3 outgoing = next - current;
+        incoming.Y = 0f;
+        outgoing.Y = 0f;
+        if (incoming.LengthSquared() < 0.01f || outgoing.LengthSquared() < 0.01f)
+        {
+            return float.NaN;
+        }
+
+        return MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(incoming), Vector3.Normalize(outgoing)), -1f, 1f))
+               * 180f / MathF.PI;
     }
 
     private bool HasStoppedMoving() =>
