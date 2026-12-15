@@ -45,8 +45,18 @@ public class
             .UseStepMiddleware<RunOnMainThreadMiddleware>()
             .UseStepMiddleware<LogStepMiddleware>()
             .Then(new WaitUntilStep(_ => new ValueTask<bool>(vnav.IsNavmeshReady()), NavmeshReadyTimeout, name: "Wait for navmesh"))
-            .Then(_ =>
+            .Then(context =>
             {
+                if (context.GetData<int>("ChainAttempt") > 1
+                    && pathfinderConfig.RetryDistanceThreshold > pathfinderConfig.DistanceThreshold)
+                {
+                    pathfinderConfig = pathfinderConfig with
+                    {
+                        DistanceThreshold = pathfinderConfig.RetryDistanceThreshold,
+                    };
+                    logger.Debug("Path retry uses widened arrival threshold {Threshold}", pathfinderConfig.DistanceThreshold);
+                }
+
                 if (IsAtDestination(pathfinderConfig))
                 {
                     return new ValueTask<StepResult>(StepResult.Break());
